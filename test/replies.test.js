@@ -25,6 +25,9 @@ const { REPLIES, createRouter, detectTopic } = require("../sunswitch.js");
 // The version live on Railway today (commit 9e35256), for comparison
 function liveVersion() {
   const src = execFileSync("git", ["show", "9e35256:index.js"], { cwd: path.join(__dirname, ".."), encoding: "utf8" })
+    // Rent changed on 23 Dec 2026; everything else must still match
+    .replace("US$4,000 per month furnished, or US$3,500 per month unfurnished", () => "US$3,800 per month furnished, or US$3,000 per month unfurnished")
+    .replace("Furnished: *US$4,000/month*", () => "Furnished: *US$3,800/month*").replace("Unfurnished: *US$3,500/month*", () => "Unfurnished: *US$3,000/month*")
     .replace(/app\.listen\(PORT[\s\S]*$/, "module.exports={q:handleAtlanticQuickCommand,m:handleMarketQuickCommand,SYSTEM_PROMPT,VOICE_ADDENDUM};");
   const m = new Module(path.join(__dirname, "..", "live.js"));
   m.filename = path.join(__dirname, "..", "live.js");

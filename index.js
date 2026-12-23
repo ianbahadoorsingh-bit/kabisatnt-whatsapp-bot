@@ -82,7 +82,7 @@ PROPERTY FACTS (only use these — never invent anything else):
 - 6 townhouses in a gated community with 24/7 secure gated entry
 - Each unit: 1,700 sq ft, 3 bedrooms, 2.5 bathrooms
 - Sale price: TT$3.2 Million (about US$425,000). Buyers in Trinidad can buy in TT$.
-- Rent (to live in): US$4,000 per month furnished, or US$3,500 per month unfurnished
+- Rent (to live in): US$3,800 per month furnished, or US$3,000 per month unfurnished
 - Investment: owners can earn USD rental income of up to US$4,000 per month (short-term Airbnb or long-term tenants). Present this as "up to" potential, never as a guarantee.
 - Location: Better Hope, East Coast Demerara. About 5–8 minutes from Ogle (Eugene F. Correia) International Airport, about 5 minutes to Movietown and Giftland Mall, about 15 minutes to downtown Georgetown. One of Guyana's fastest-growing corridors.
 - Finishes: stainless steel appliance package, designer cabinetry, waterfall island, porcelain tile throughout, Wi-Fi controlled smart lighting, floor-to-ceiling natural light, private balcony, patio
@@ -255,7 +255,7 @@ function handleAtlanticQuickCommand(message) {
   }
 
   if (["rent", "rental", "rentals", "for rent", "alquilar", "alquiler"].includes(lower)) {
-    return `🔑 *Rent an Atlantic Villas townhouse*\n\n🛋 Furnished: *US$4,000/month*\n🏠 Unfurnished: *US$3,500/month*\n\n📐 1,700 sq ft • 3 bed • 2.5 bath • gated with parking\n✈ 5 minutes from Ogle Airport\n\nTo arrange a viewing, send your name, furnished or unfurnished, and when you'd like to move in. A team member will confirm lease details with you. 🙌\n\n📝 Request a viewing online: *atlanticvillasgy.com/viewing.html*`;
+    return `🔑 *Rent an Atlantic Villas townhouse*\n\n🛋 Furnished: *US$3,800/month*\n🏠 Unfurnished: *US$3,000/month*\n\n📐 1,700 sq ft • 3 bed • 2.5 bath • gated with parking\n✈ 5 minutes from Ogle Airport\n\nTo arrange a viewing, send your name, furnished or unfurnished, and when you'd like to move in. A team member will confirm lease details with you. 🙌\n\n📝 Request a viewing online: *atlanticvillasgy.com/viewing.html*`;
   }
 
   if (lower === "help" || lower === "menu" || lower === "ayuda") {
