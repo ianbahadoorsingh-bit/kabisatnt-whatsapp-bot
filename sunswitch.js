@@ -12,6 +12,8 @@ const ATLANTIC_WEAK = /\b(rent|rentals?|buy|buying|invest|investment|property|ho
 
 const SUN_BRAND = /\bsun\s?switch\b/i;
 const SUN_WORDS = /\b(solar|solares|batter(y|ies)|bater[ií]as?|inverters?|panels?|paneles|(water|gas|tankless) heaters?|heaters?|hot water|calentador(es)?|propane|propano|tankless|lpg|air ?con(ditioner|ditioning|ditioners)?|a\/c|acs?|btu|t\s?(&|and|n)\s?tec|ttec|light bill|electric(ity)? bill|current bill|bill checker|kwh|surcharge|(gas|clothes) dryers?|dryers?|gas (fitter|fitting|line|leak|smell)s?|net metering|868\s?market bill)\b/i;
+// Kabisatt sales go to a person. WhatsApp bars promoting tobacco products, so no reply names them.
+const KABISATT_BRAND = /\bkabisa(t+|tnt)?\b/i;
 const GAS_DANGER = /(smell(ing|s)?\s+(of\s+)?(the\s+)?(gas|propane)|(gas|propane)\s+(smell|leak|is leaking)|leaking\s+(gas|propane)|carbon monoxide|olor a gas|fuga de gas)/i;
 
 function detectTopic(text) {
@@ -20,6 +22,7 @@ function detectTopic(text) {
   const sBrand = SUN_BRAND.test(t);
   if (aBrand !== sBrand) return aBrand ? "atlantic" : "sunswitch";
   if (aBrand && sBrand) return null;
+  if (KABISATT_BRAND.test(t)) return "other";
   const a = ATLANTIC_WORDS.test(t);
   const s = SUN_WORDS.test(t) || (/868\s?market/i.test(t) && /\b(quote|bill)\b/i.test(t));
   if (a && s) return null;
@@ -34,11 +37,11 @@ const ASK_DETAILS =
 
 const REPLIES = {
   which:
-    `👋 Hi, thanks for messaging us! Which one can we help you with?\n\n1️⃣ *SunSwitch* – solar, batteries, water heaters, ACs and cutting your light bill\n2️⃣ *Atlantic Villas* – townhouses in Guyana\n3️⃣ Something else\n\nReply *1*, *2* or *3*.`,
+    `👋 Hi, thanks for messaging us! Which one can we help you with?\n\n1️⃣ *SunSwitch* – solar, batteries, water heaters, ACs and cutting your light bill\n2️⃣ *Atlantic Villas* – townhouses in Guyana\n3️⃣ *Kabisatt* – sales and orders\n\nReply *1*, *2* or *3*, or just type what you need.`,
   whichEs:
-    `👋 ¡Hola, gracias por escribirnos! ¿En qué le podemos ayudar?\n\n1️⃣ *SunSwitch* – energía solar, baterías, calentadores de agua y aires acondicionados\n2️⃣ *Atlantic Villas* – townhouses en Guyana\n3️⃣ Otra cosa\n\nResponda *1*, *2* o *3*.`,
+    `👋 ¡Hola, gracias por escribirnos! ¿En qué le podemos ayudar?\n\n1️⃣ *SunSwitch* – energía solar, baterías, calentadores de agua y aires acondicionados\n2️⃣ *Atlantic Villas* – townhouses en Guyana\n3️⃣ *Kabisatt* – ventas y pedidos\n\nResponda *1*, *2* o *3*, o escriba lo que necesita.`,
   other:
-    `Thanks! Please type what you need, and a member of our team will read it and reply to you here. 🙌`,
+    `👋 Thanks for contacting *Kabisatt*!\n\nPlease send your name, your area and what you need, and a member of our team will reply to you here. 🙌`,
   welcome:
     `☀️ Hi! Thanks for contacting *SunSwitch*, Trinidad & Tobago.\n\nWe help homes cut their light bill with solar, batteries, propane and solar water heaters, and solar ACs.\n\nReply:\n📄 *bill* – what the January surcharge means for you\n🔥 *heater* – propane water heaters\n☀️ *solar* – solar and batteries\n❄️ *ac* – solar and inverter ACs\n🛠 *products* – everything we do\n📝 *quote* – free quote\n🙋 *person* – talk to someone\n\n🌐 See more: *${LINKS.site}*`,
   bill:
@@ -160,6 +163,7 @@ function createRouter({ atlanticReply, now = Date.now }) {
       return { topic, reply: atlanticReply(text) };
     }
     if (topic === "other") {
+      if (cur.topic !== "other") { save("other"); return { topic, intent: "other", reply: REPLIES.other }; }
       if (isGreeting(text)) { save(null, true); return { topic: null, intent: "which", reply: REPLIES.which }; }
       save("other");
       return { topic, silent: true, reply: null }; // a person takes over; the bot stays out

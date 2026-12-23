@@ -90,7 +90,7 @@ test("menu words work inside SunSwitch", () => {
     assert.strictEqual(route(["sunswitch", m])[1].intent, i, m);
 });
 test("unclear messages are asked once, then 1, 2 or 3", () => {
-  for (const m of [...GENERIC, "Afternoon", "Hi KABISA! Good afternoon", "I wanted cigarettes"]) assert.strictEqual(one(m).intent, "which", m);
+  for (const m of [...GENERIC, "Afternoon", "I wanted cigarettes"]) assert.strictEqual(one(m).intent, "which", m);
   assert.strictEqual(one("hola").reply, REPLIES.whichEs);
   assert.strictEqual(route(["hi", "1"])[1].reply, REPLIES.welcome);
   assert.strictEqual(route(["hi", "2"])[1].reply, live.q("hi"));
@@ -139,4 +139,15 @@ test("through the real webhook", async (t) => {
   assert.match(await (await fetch(base + "/dashboard", auth)).text(), /href="\/media\/'/);
   await hit("c", text("3"));
   assert.deepStrictEqual(await hit("c", text("two cases please")), []);
+});
+
+test("Kabisatt is option 3 and goes to a person", () => {
+  assert.match(REPLIES.which, /3️⃣ \*Kabisatt\*/);
+  for (const k of ["which", "whichEs", "other"]) assert.doesNotMatch(REPLIES[k], /vape|cigar|tobacco/i);
+  for (const m of ["Hi KABISA! Good afternoon", "Kabisatt", "KABISATNT order"]) assert.strictEqual(route([m])[0].reply, REPLIES.other, m);
+  const r = route(["hi", "3", "2 boxes please", "hi", "1"]);
+  assert.strictEqual(r[1].reply, REPLIES.other);
+  assert.strictEqual(r[2].silent, true);
+  assert.strictEqual(r[3].intent, "which");
+  assert.strictEqual(r[4].intent, "welcome");
 });
