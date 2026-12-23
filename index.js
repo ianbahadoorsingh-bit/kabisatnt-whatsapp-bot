@@ -5,6 +5,7 @@ const Anthropic = require("@anthropic-ai/sdk");
 const { getProductCatalog, getProductsByCategory, products } = require("./products");
 const { createOrder, getOrder, getCustomerOrders, formatOrder } = require("./orders");
 const { townhouseProject, getTownhouseInfo } = require("./townhouses");
+const { REPLIES: SUN_REPLIES, SUNSWITCH_PROMPT, createRouter } = require("./sunswitch");
 
 const app = express();
 app.use(express.json());
@@ -15,6 +16,7 @@ const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
 const VERIFY_TOKEN = process.env.WEBHOOK_VERIFY_TOKEN || "kabisatnt_verify_2024";
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const PORT = process.env.PORT || 3000;
+const AI_MODEL = process.env.AI_MODEL || "claude-sonnet-5-6"; // claude-sonnet-4-20250514 was retired on 15 June 2026
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY; // enables AI voice answering of WhatsApp calls
 const VOICE_MODEL = process.env.VOICE_MODEL || "gpt-realtime";
 const VOICE_NAME = process.env.VOICE_NAME || "marin";
@@ -67,7 +69,7 @@ function addToHistory(phone, role, content) {
 }
 
 // --- Bot mode ---
-// "atlantic"  = answer only about Atlantic Villas (Trinidad newspaper ad campaign) — DEFAULT
+// "atlantic"  = Atlantic Villas and SunSwitch, routed per message (see sunswitch.js) — DEFAULT
 // "868market" = original 868Market marketplace assistant (on hold)
 // Switch on Railway with the BOT_MODE variable; no code change needed.
 const BOT_MODE = (process.env.BOT_MODE || "atlantic").toLowerCase();
@@ -140,21 +142,30 @@ IMPORTANT: Only help with 868Market. Politely decline unrelated requests (includ
 const SYSTEM_PROMPT = BOT_MODE === "868market" ? MARKET_PROMPT : ATLANTIC_PROMPT;
 
 // --- Claude AI Response ---
-async function getAIResponse(userPhone, userMessage) {
+async function getAIResponse(userPhone, userMessage, topic) {
+  const isSun = topic === "sunswitch";
+  if (isSun) userPhone = `${userPhone}:sunswitch`; // keep the two businesses' chats apart
   try {
     // Add user message to history
     addToHistory(userPhone, "user", userMessage);
 
     const history = getConversationHistory(userPhone);
+    while (history.length && history[0].role !== "user") history.shift(); // trimming can leave a reply first
 
     const response = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 1024,
-      system: SYSTEM_PROMPT,
+      model: AI_MODEL,
+      max_tokens: 2048, // includes the model's thinking
+      output_config: { effort: "low" },
+      system: isSun ? SUNSWITCH_PROMPT : SYSTEM_PROMPT,
       messages: history,
     });
 
-    const assistantMessage = response.content[0].text;
+    const assistantMessage = response.content
+      .filter((b) => b.type === "text")
+      .map((b) => b.text)
+      .join("")
+      .trim();
+    if (!assistantMessage) throw new Error(`No text in AI reply (stop_reason: ${response.stop_reason})`);
 
     // Add assistant response to history
     addToHistory(userPhone, "assistant", assistantMessage);
@@ -162,6 +173,7 @@ async function getAIResponse(userPhone, userMessage) {
     return assistantMessage;
   } catch (error) {
     console.error("Claude API Error:", error.message);
+    if (isSun) return SUN_REPLIES.received;
     return "Sorry, I'm having a bit of trouble right now. Please try again in a moment, or call us directly for assistance. 📞";
   }
 }
@@ -219,6 +231,9 @@ async function sendSingleMessage(to, message) {
 function handleQuickCommand(message) {
   return BOT_MODE === "868market" ? handleMarketQuickCommand(message) : handleAtlanticQuickCommand(message);
 }
+
+// Chooses Atlantic Villas or SunSwitch for each message (not used when BOT_MODE=868market)
+const routeMessage = createRouter({ atlanticReply: handleAtlanticQuickCommand });
 
 function handleAtlanticQuickCommand(message) {
   const lower = message.toLowerCase().trim().replace(/[!.?]+$/, "");
@@ -375,13 +390,27 @@ app.post("/webhook", async (req, res) => {
       logMessage(from, contactName, "in", userMessage);
 
       // Check for quick commands first
-      let response = handleQuickCommand(userMessage);
+      let topic = null;
+      let response;
+      if (BOT_MODE === "868market") {
+        response = handleQuickCommand(userMessage);
+      } else {
+        const routed = routeMessage(from, userMessage);
+        if (routed.silent) return; // customer is waiting for a person
+        topic = routed.topic;
+        response = routed.reply;
+        if (response && topic === "sunswitch") {
+          // so the AI knows what was already said if it answers the next question
+          addToHistory(`${from}:sunswitch`, "user", userMessage);
+          addToHistory(`${from}:sunswitch`, "assistant", response);
+        }
+      }
 
       // If not a quick command, use Claude AI
       if (!response) {
         // Prepend context about the customer
         const contextMessage = `[Customer: ${contactName}, Phone: ${from}]\n${userMessage}`;
-        response = await getAIResponse(from, contextMessage);
+        response = await getAIResponse(from, contextMessage, topic);
       }
 
       // Log outbound reply for the dashboard
@@ -705,7 +734,7 @@ app.get("/", (req, res) => {
 });
 
 // --- Start Server ---
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, () => {
   console.log(`
   🤖 KABISATNT WhatsApp Bot is running!
   🌐 Server: http://localhost:${PORT}
@@ -713,3 +742,5 @@ app.listen(PORT, () => {
   ⚡ Ready to receive messages
   `);
 });
+
+module.exports = { app, handleAtlanticQuickCommand, handleMarketQuickCommand, SYSTEM_PROMPT, VOICE_ADDENDUM };
