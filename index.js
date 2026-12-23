@@ -38,14 +38,14 @@ const MAX_HISTORY = 20; // Keep last 20 messages per conversation
 const inbox = new Map();
 const MAX_MESSAGES_PER_CHAT = 200;
 
-function logMessage(phone, name, dir, text) {
+function logMessage(phone, name, dir, text, mediaId) {
   if (!inbox.has(phone)) {
     inbox.set(phone, { phone, name: name || phone, messages: [], lastTs: 0 });
   }
   const chat = inbox.get(phone);
   if (name && name !== "Customer") chat.name = name;
   const ts = Date.now();
-  chat.messages.push({ dir, text, ts });
+  chat.messages.push({ dir, text, ts, ...(mediaId ? { mediaId } : {}) });
   chat.lastTs = ts;
   if (chat.messages.length > MAX_MESSAGES_PER_CHAT) {
     chat.messages.splice(0, chat.messages.length - MAX_MESSAGES_PER_CHAT);
@@ -387,7 +387,7 @@ app.post("/webhook", async (req, res) => {
       console.log(`💬 ${contactName}: ${userMessage}`);
 
       // Log inbound message for the dashboard
-      logMessage(from, contactName, "in", userMessage);
+      logMessage(from, contactName, "in", userMessage, message[message.type]?.id);
 
       // Check for quick commands first
       let topic = null;
@@ -498,6 +498,25 @@ app.get("/api/messages", dashboardAuth, (req, res) => {
       messages: c.messages,
     }));
   res.json({ chats, serverTime: Date.now() });
+});
+
+// --- Dashboard: open a photo, document or voice note a customer sent (e.g. a T&TEC bill) ---
+app.get("/media/:id", dashboardAuth, async (req, res) => {
+  if (!/^\d+$/.test(req.params.id)) return res.sendStatus(400);
+  try {
+    const headers = { Authorization: `Bearer ${WHATSAPP_TOKEN}` };
+    const info = await axios.get(`https://graph.facebook.com/v21.0/${req.params.id}`, { headers });
+    const file = await axios.get(info.data.url, { headers, responseType: "arraybuffer" });
+    const type = String(info.data.mime_type || "");
+    const safe = /^(image\/(jpeg|png|webp)|application\/pdf|audio\/)/.test(type);
+    res.set("X-Content-Type-Options", "nosniff");
+    res.set("Content-Type", safe ? type : "application/octet-stream");
+    if (!safe) res.set("Content-Disposition", "attachment");
+    res.send(Buffer.from(file.data));
+  } catch (error) {
+    console.error("Media fetch failed:", error.response?.status || error.message);
+    res.status(502).send("Could not open this file. WhatsApp may have deleted it.");
+  }
 });
 
 // --- Dashboard API: send a manual reply to a customer ---
@@ -638,7 +657,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
     head.innerHTML = esc(c.name) + '<small>+'+esc(c.phone)+'</small>';
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     box.innerHTML = c.messages.map(m =>
-      '<div class="msg '+(m.dir==='in'?'in':'out')+'">'+esc(m.text)+'<span class="t">'+fmtTime(m.ts)+'</span></div>'
+      '<div class="msg '+(m.dir==='in'?'in':'out')+'">'+esc(m.text)+(m.mediaId?' <a href="/media/'+encodeURIComponent(m.mediaId)+'" target="_blank" rel="noopener">Open file</a>':'')+'<span class="t">'+fmtTime(m.ts)+'</span></div>'
     ).join('');
     if(atBottom) box.scrollTop = box.scrollHeight;
   }

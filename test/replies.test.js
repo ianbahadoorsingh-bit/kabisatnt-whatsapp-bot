@@ -8,13 +8,14 @@ const path = require("node:path");
 process.env.WHATSAPP_TOKEN = "test";
 process.env.WHATSAPP_PHONE_NUMBER_ID = "1";
 delete process.env.BOT_MODE;
+process.env.DASHBOARD_PASSWORD = "pw";
 
 const sent = [];
 let ai = async () => ({ content: [{ type: "thinking", thinking: "x" }, { type: "text", text: "AI reply" }] });
 const aiCalls = [];
 const realLoad = Module._load;
 Module._load = function (id, ...rest) {
-  if (id === "axios") return { post: async (url, body) => { sent.push(body); return { data: {} }; } };
+  if (id === "axios") return { post: async (url, body) => { sent.push(body); return { data: {} }; }, get: async (url) => (/graph/.test(url) ? { data: { url: "https://media.test/f", mime_type: "image/jpeg" } } : { data: Buffer.from("JPG") }) };
   if (id === "@anthropic-ai/sdk") return class { constructor() { this.messages = { create: async (a) => { aiCalls.push(JSON.parse(JSON.stringify(a))); return ai(a); } }; } };
   return realLoad.call(this, id, ...rest);
 };
@@ -121,7 +122,7 @@ test("through the real webhook", async (t) => {
   };
   const text = (b) => ({ type: "text", text: { body: b } });
   assert.deepStrictEqual(await hit("a", text("Hi SunSwitch, I'd like a quote.")), [REPLIES.quote]);
-  assert.deepStrictEqual(await hit("a", { type: "image", image: {} }), [REPLIES.photo]);
+  assert.deepStrictEqual(await hit("a", { type: "image", image: { id: "123" } }), [REPLIES.photo]);
   assert.deepStrictEqual(await hit("a", text("Chaguanas, 3 and 2")), ["AI reply"]);
   assert.match(aiCalls.at(-1).system, /SunSwitch/); assert.strictEqual(aiCalls.at(-1).messages[0].role, "user");
   assert.strictEqual(aiCalls.at(-1).model, "claude-sonnet-5-6");
@@ -131,6 +132,11 @@ test("through the real webhook", async (t) => {
   assert.deepStrictEqual(await hit("a", text("Arima now")), [REPLIES.received]);
   assert.match((await hit("b", text("Any units left in Guyana?")))[0], /trouble right now/);
   assert.deepStrictEqual(await hit("c", text("hi")), [REPLIES.which]);
+  const base = url.replace("/webhook", ""), auth = { headers: { Authorization: "Basic " + Buffer.from("admin:pw").toString("base64") } };
+  assert.strictEqual((await fetch(base + "/media/123")).status, 401);
+  assert.strictEqual(await (await fetch(base + "/media/123", auth)).text(), "JPG");
+  assert.strictEqual((await (await fetch(base + "/api/messages", auth)).json()).chats.find((c) => c.phone === "a").messages.find((m) => m.mediaId).mediaId, "123");
+  assert.match(await (await fetch(base + "/dashboard", auth)).text(), /href="\/media\/'/);
   await hit("c", text("3"));
   assert.deepStrictEqual(await hit("c", text("two cases please")), []);
 });
